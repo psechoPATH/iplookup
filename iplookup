@@ -63,7 +63,7 @@ usage() {
   echo ""
   echo -e "${BOLD}EXAMPLES:${RESET}"
   echo "  iplookup 8.8.8.8"
-  echo "  iplookup --full 157.90.129.171"
+  echo "  iplookup --full 8.8.8.8"
   echo "  iplookup --abuse 1.1.1.1"
   echo "  iplookup --shodan 8.8.8.8"
   echo "  iplookup --full -o results.json 8.8.8.8"
