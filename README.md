@@ -155,16 +155,6 @@ sha256sum -c iplookup.sha256
  
 ---
  
-## 🗺️ Roadmap
- 
-- [x] v1.0.0 — GeoIP lookup
-- [x] v2.0.0 — Full Threat Intel (AbuseIPDB + Shodan + DNS + Verdict)
-- [ ] v2.1.0 — VirusTotal integration
-- [ ] v2.2.0 — Tor/VPN/Proxy detection
-- [ ] v3.0.0 — Interactive TUI dashboard
- 
----
- 
 ## 👨‍💻 Author
  
 **Djemouai Mohamed Abdou** aka **psechoPATH**
