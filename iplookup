@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # ============================================================
-#  iplookup — IP Geolocation & Threat Intel CLI Tool
-#  
-#  Developer : Djemouai Mohamed Abdou
-#  Handle    : psechoPATH
-#  Version   : 1.0.0
+#  iplookup — Full Threat Intel CLI Tool
+#  Developer : Djemouai Mohamed Abdou (psechoPATH)
+#  Version   : 2.0.0
 #  Usage     : iplookup [OPTIONS] <IP> [IP2 IP3 ...]
 # ============================================================
 
-VERSION="1.0.0"
-AUTHOR="Djemouai Mohamed Abdou"
-HANDLE="psechoPATH"
+VERSION="2.0.0"
 IPINFO_URL="https://ipinfo.io"
+ABUSEIPDB_URL="https://api.abuseipdb.com/api/v2/check"
+SHODAN_URL="https://api.shodan.io/shodan/host"
+CONFIG_FILE="$HOME/.config/iplookup/config"
 
 # ── Colors ──────────────────────────────────────────────────
 RED='\033[0;31m'
@@ -34,7 +33,7 @@ banner() {
   echo "  ██║██║     ███████╗╚██████╔╝╚██████╔╝██║  ██╗╚██████╔╝██║     "
   echo "  ╚═╝╚═╝     ╚══════╝ ╚═════╝  ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝     "
   echo -e "${RESET}"
-  echo -e "  ${BLUE}IP Geolocation & Threat Intel Tool${RESET}  ${DIM}v${VERSION}${RESET}"
+  echo -e "  ${BLUE}Full Threat Intel Tool${RESET}  ${DIM}v${VERSION}${RESET}"
   echo -e "  ${YELLOW}─────────────────────────────────────────────────────────${RESET}"
   echo -e "  ${DIM}Developed by${RESET}  ${MAGENTA}${BOLD}Djemouai Mohamed Abdou${RESET}  ${DIM}aka${RESET}  ${GREEN}${BOLD}psechoPATH${RESET}"
   echo -e "  ${YELLOW}─────────────────────────────────────────────────────────${RESET}"
@@ -47,22 +46,71 @@ usage() {
   echo "  iplookup [OPTIONS] <IP> [IP2 IP3 ...]"
   echo ""
   echo -e "${BOLD}OPTIONS:${RESET}"
-  echo "  -h, --help        Show this help message"
-  echo "  -v, --version     Show version"
-  echo "  -j, --json        Output raw JSON"
-  echo "  -s, --short       Short output (IP | Country | City | Org)"
-  echo "  -f, --file <file> Read IPs from a file (one per line)"
-  echo "  -w, --whois       Run whois alongside lookup"
-  echo "  -n, --no-banner   Suppress banner"
+  echo "  -h, --help         Show this help message"
+  echo "  -v, --version      Show version"
+  echo "  -f, --full         Full Threat Intel (GEO+ABUSE+SHODAN+DNS)"
+  echo "  -g, --geo          GeoIP only (default)"
+  echo "  -a, --abuse        AbuseIPDB reputation check"
+  echo "  -s, --shodan       Shodan lookup (ports & vulns)"
+  echo "  -d, --dns          Reverse DNS / PTR lookup"
+  echo "  -j, --json         Output raw JSON"
+  echo "  -S, --short        Short table output"
+  echo "  -o, --output FILE  Export results to file (json/csv)"
+  echo "  -F, --file FILE    Read IPs from file (one per line)"
+  echo "  -w, --whois        Run whois alongside lookup"
+  echo "  -n, --no-banner    Suppress banner"
+  echo "      --setup        Configure API keys"
   echo ""
   echo -e "${BOLD}EXAMPLES:${RESET}"
   echo "  iplookup 8.8.8.8"
-  echo "  iplookup -s 8.8.8.8 1.1.1.1 9.9.9.9"
-  echo "  iplookup -j 8.8.8.8"
-  echo "  iplookup -f ips.txt"
-  echo "  iplookup -w 1.1.1.1"
-  echo "  cat ips.txt | iplookup"
+  echo "  iplookup --full 157.90.129.171"
+  echo "  iplookup --abuse 1.1.1.1"
+  echo "  iplookup --shodan 8.8.8.8"
+  echo "  iplookup --full -o results.json 8.8.8.8"
+  echo "  iplookup -F ips.txt --full"
+  echo "  cat ips.txt | iplookup --full"
   echo ""
+}
+
+# ── Setup Wizard ─────────────────────────────────────────────
+setup_wizard() {
+  echo -e "${CYAN}${BOLD}"
+  echo "  ⚙️  iplookup Setup Wizard"
+  echo -e "${RESET}${YELLOW}  ─────────────────────────────────────${RESET}"
+  echo ""
+  echo -e "  Get your FREE API keys:"
+  echo -e "  ${CYAN}→ AbuseIPDB :${RESET} https://www.abuseipdb.com/register"
+  echo -e "  ${CYAN}→ Shodan    :${RESET} https://account.shodan.io/register"
+  echo ""
+
+  mkdir -p "$HOME/.config/iplookup"
+
+  read -rp "  [?] Enter your AbuseIPDB API key (or press Enter to skip): " abuse_key
+  read -rp "  [?] Enter your Shodan API key    (or press Enter to skip): " shodan_key
+
+  cat > "$CONFIG_FILE" << EOF
+# iplookup configuration
+# DO NOT share this file — keep your API keys private!
+ABUSEIPDB_KEY="${abuse_key}"
+SHODAN_KEY="${shodan_key}"
+EOF
+
+  chmod 600 "$CONFIG_FILE"
+
+  echo ""
+  echo -e "  ${GREEN}✅ Config saved to ${CONFIG_FILE}${RESET}"
+  echo -e "  ${GREEN}✅ Permissions set to 600 (private)${RESET}"
+  echo ""
+  echo -e "  ${BOLD}Ready! Try:${RESET} iplookup --full 8.8.8.8"
+  echo ""
+  exit 0
+}
+
+# ── Load Config ───────────────────────────────────────────────
+load_config() {
+  if [[ -f "$CONFIG_FILE" ]]; then
+    source "$CONFIG_FILE"
+  fi
 }
 
 # ── Dependency check ─────────────────────────────────────────
@@ -83,39 +131,253 @@ is_valid_ip() {
   local ip="$1"
   local ipv4_regex='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
   local ipv6_regex='^([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}$'
-  if [[ "$ip" =~ $ipv4_regex ]] || [[ "$ip" =~ $ipv6_regex ]]; then
-    return 0
-  fi
-  return 1
+  [[ "$ip" =~ $ipv4_regex ]] || [[ "$ip" =~ $ipv6_regex ]]
 }
 
-# ── Single IP Lookup ──────────────────────────────────────────
-lookup_ip() {
+# ── GeoIP Lookup ─────────────────────────────────────────────
+lookup_geo() {
   local ip="$1"
-  local mode="${2:-normal}"
-
-  if ! is_valid_ip "$ip"; then
-    echo -e "${RED}[INVALID] Not a valid IP: $ip${RESET}"
-    return 1
-  fi
-
   local data
   data=$(curl -s --max-time 8 "${IPINFO_URL}/${ip}/json" 2>/dev/null)
+  echo "$data"
+}
 
-  if [[ -z "$data" ]]; then
-    echo -e "${RED}[ERROR] No response for $ip — check your connection.${RESET}"
-    return 1
+# ── AbuseIPDB Lookup ─────────────────────────────────────────
+lookup_abuse() {
+  local ip="$1"
+  if [[ -z "$ABUSEIPDB_KEY" ]]; then
+    echo '{"error":"no_key"}'
+    return
+  fi
+  curl -s --max-time 10 \
+    -G "${ABUSEIPDB_URL}" \
+    --data-urlencode "ipAddress=${ip}" \
+    -d "maxAgeInDays=90" \
+    -H "Key: ${ABUSEIPDB_KEY}" \
+    -H "Accept: application/json" 2>/dev/null
+}
+
+# ── Shodan Lookup ─────────────────────────────────────────────
+lookup_shodan() {
+  local ip="$1"
+  if [[ -z "$SHODAN_KEY" ]]; then
+    echo '{"error":"no_key"}'
+    return
+  fi
+  curl -s --max-time 10 \
+    "${SHODAN_URL}/${ip}?key=${SHODAN_KEY}" 2>/dev/null
+}
+
+# ── Reverse DNS ───────────────────────────────────────────────
+lookup_dns() {
+  local ip="$1"
+  local ptr=""
+  if command -v dig &>/dev/null; then
+    ptr=$(dig -x "$ip" +short 2>/dev/null | head -1 | sed 's/\.$//')
+  elif command -v host &>/dev/null; then
+    ptr=$(host "$ip" 2>/dev/null | awk '/domain name pointer/ {print $NF}' | sed 's/\.$//')
+  fi
+  echo "${ptr:-N/A}"
+}
+
+# ── Verdict Engine ────────────────────────────────────────────
+get_verdict() {
+  local score="$1"
+  if [[ "$score" -ge 80 ]]; then
+    echo -e "${RED}${BOLD}🔴 MALICIOUS — Block Recommended${RESET}"
+  elif [[ "$score" -ge 40 ]]; then
+    echo -e "${YELLOW}${BOLD}🟡 SUSPICIOUS — Investigate Further${RESET}"
+  elif [[ "$score" -ge 10 ]]; then
+    echo -e "${YELLOW}🟠 LOW RISK — Monitor${RESET}"
+  else
+    echo -e "${GREEN}${BOLD}🟢 CLEAN — No Threats Detected${RESET}"
+  fi
+}
+
+# ── Print separator ───────────────────────────────────────────
+sep() {
+  echo -e "${CYAN}├───────────────────────────────────────────────────────┤${RESET}"
+}
+
+# ── Full Threat Intel Report ──────────────────────────────────
+full_report() {
+  local ip="$1"
+  local export_file="$2"
+  local export_format="$3"
+
+  echo -e "${DIM}  [*] Gathering intel on ${ip}...${RESET}"
+
+  # Fetch all data in parallel
+  local geo_data abuse_data shodan_data ptr
+  geo_data=$(lookup_geo "$ip")
+  abuse_data=$(lookup_abuse "$ip")
+  shodan_data=$(lookup_shodan "$ip")
+  ptr=$(lookup_dns "$ip")
+
+  # ── Parse GEO ──
+  local geo_city geo_region geo_country geo_org geo_loc geo_tz geo_hostname
+  geo_city=$(echo "$geo_data"     | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('city','N/A'))" 2>/dev/null)
+  geo_region=$(echo "$geo_data"   | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('region','N/A'))" 2>/dev/null)
+  geo_country=$(echo "$geo_data"  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('country','N/A'))" 2>/dev/null)
+  geo_org=$(echo "$geo_data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('org','N/A'))" 2>/dev/null)
+  geo_loc=$(echo "$geo_data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('loc','N/A'))" 2>/dev/null)
+  geo_tz=$(echo "$geo_data"       | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('timezone','N/A'))" 2>/dev/null)
+  geo_hostname=$(echo "$geo_data" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('hostname','N/A'))" 2>/dev/null)
+
+  # ── Parse ABUSE ──
+  local abuse_score abuse_reports abuse_last abuse_country abuse_isp abuse_domain abuse_type
+  abuse_score="N/A"
+  abuse_reports="N/A"
+  abuse_last="N/A"
+  abuse_domain="N/A"
+  abuse_type="N/A"
+
+  if echo "$abuse_data" | python3 -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if 'data' in d else 1)" 2>/dev/null; then
+    abuse_score=$(echo "$abuse_data"   | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data'].get('abuseConfidenceScore','N/A'))" 2>/dev/null)
+    abuse_reports=$(echo "$abuse_data" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data'].get('totalReports','N/A'))" 2>/dev/null)
+    abuse_last=$(echo "$abuse_data"    | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data'].get('lastReportedAt','N/A'))" 2>/dev/null)
+    abuse_domain=$(echo "$abuse_data"  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data'].get('domain','N/A'))" 2>/dev/null)
+    abuse_type=$(echo "$abuse_data"    | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data'].get('usageType','N/A'))" 2>/dev/null)
   fi
 
-  if echo "$data" | python3 -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if 'ip' in d else 1)" 2>/dev/null; then
-    :
+  # ── Parse SHODAN ──
+  local shodan_ports shodan_os shodan_vulns shodan_tags
+  shodan_ports="N/A"
+  shodan_os="N/A"
+  shodan_vulns="None"
+  shodan_tags="N/A"
+
+  if echo "$shodan_data" | python3 -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if 'ip_str' in d else 1)" 2>/dev/null; then
+    shodan_ports=$(echo "$shodan_data" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+ports=d.get('ports',[])
+print(', '.join(map(str,ports[:10])) if ports else 'N/A')
+" 2>/dev/null)
+    shodan_os=$(echo "$shodan_data" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+print(d.get('os','N/A') or 'N/A')
+" 2>/dev/null)
+    shodan_vulns=$(echo "$shodan_data" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+vulns=list(d.get('vulns',{}).keys())
+print(', '.join(vulns[:5]) if vulns else 'None')
+" 2>/dev/null)
+    shodan_tags=$(echo "$shodan_data" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+tags=d.get('tags',[])
+print(', '.join(tags) if tags else 'N/A')
+" 2>/dev/null)
+  elif echo "$shodan_data" | python3 -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get('error')=='no_key' else 1)" 2>/dev/null; then
+    shodan_ports="${YELLOW}⚠ No Shodan key — run: iplookup --setup${RESET}"
   else
-    echo -e "${RED}[ERROR] API returned error for $ip${RESET}"
+    shodan_ports="${DIM}Not found in Shodan${RESET}"
+  fi
+
+  # ── Abuse score color ──
+  local score_display="N/A"
+  if [[ "$abuse_score" != "N/A" ]]; then
+    if [[ "$abuse_score" -ge 80 ]]; then
+      score_display="${RED}${BOLD}${abuse_score}/100 ⚠️  HIGH RISK${RESET}"
+    elif [[ "$abuse_score" -ge 40 ]]; then
+      score_display="${YELLOW}${BOLD}${abuse_score}/100 ⚠️  MEDIUM RISK${RESET}"
+    elif [[ "$abuse_score" -ge 10 ]]; then
+      score_display="${YELLOW}${abuse_score}/100 🟠 LOW RISK${RESET}"
+    else
+      score_display="${GREEN}${abuse_score}/100 ✅ CLEAN${RESET}"
+    fi
+  elif echo "$abuse_data" | grep -q "no_key" 2>/dev/null; then
+    score_display="${YELLOW}⚠ No AbuseIPDB key — run: iplookup --setup${RESET}"
+  fi
+
+  # ── Vulns color ──
+  local vulns_display="$shodan_vulns"
+  if [[ "$shodan_vulns" != "None" && "$shodan_vulns" != "N/A" ]]; then
+    vulns_display="${RED}${BOLD}${shodan_vulns}${RESET}"
+  fi
+
+  # ── Print Report ──
+  echo ""
+  echo -e "${BOLD}${CYAN}┌─── Full Threat Intel Report ──────────────────────────┐${RESET}"
+  echo -e "${CYAN}│${RESET}  ${BOLD}${GREEN}TARGET: ${ip}${RESET}"
+  sep
+  echo -e "${CYAN}│${RESET}  ${BOLD}${BLUE}[ GEO ]${RESET}"
+  echo -e "${CYAN}│${RESET}  Country     : ${YELLOW}${geo_country}${RESET}"
+  echo -e "${CYAN}│${RESET}  City        : ${geo_city}, ${geo_region}"
+  echo -e "${CYAN}│${RESET}  Coordinates : ${geo_loc}"
+  echo -e "${CYAN}│${RESET}  Timezone    : ${geo_tz}"
+  echo -e "${CYAN}│${RESET}  Org / ASN   : ${MAGENTA}${geo_org}${RESET}"
+  echo -e "${CYAN}│${RESET}  Domain      : ${abuse_domain}"
+  echo -e "${CYAN}│${RESET}  Usage Type  : ${abuse_type}"
+  sep
+  echo -e "${CYAN}│${RESET}  ${BOLD}${BLUE}[ DNS ]${RESET}"
+  echo -e "${CYAN}│${RESET}  Hostname    : ${geo_hostname}"
+  echo -e "${CYAN}│${RESET}  PTR Record  : ${ptr}"
+  sep
+  echo -e "${CYAN}│${RESET}  ${BOLD}${BLUE}[ ABUSEIPDB ]${RESET}"
+  echo -e "${CYAN}│${RESET}  Abuse Score : $(echo -e ${score_display})"
+  echo -e "${CYAN}│${RESET}  Reports     : ${abuse_reports}"
+  echo -e "${CYAN}│${RESET}  Last Report : ${abuse_last}"
+  sep
+  echo -e "${CYAN}│${RESET}  ${BOLD}${BLUE}[ SHODAN ]${RESET}"
+  echo -e "${CYAN}│${RESET}  Open Ports  : $(echo -e ${shodan_ports})"
+  echo -e "${CYAN}│${RESET}  OS          : ${shodan_os}"
+  echo -e "${CYAN}│${RESET}  Tags        : ${shodan_tags}"
+  echo -e "${CYAN}│${RESET}  Vulns       : $(echo -e ${vulns_display})"
+  sep
+  # Verdict
+  local numeric_score=0
+  [[ "$abuse_score" =~ ^[0-9]+$ ]] && numeric_score=$abuse_score
+  echo -e "${CYAN}│${RESET}  ${BOLD}[ VERDICT ]${RESET}"
+  echo -e "${CYAN}│${RESET}  $(get_verdict $numeric_score)"
+  echo -e "${CYAN}│${RESET}  Maps : https://maps.google.com/?q=${geo_loc}"
+  echo -e "${BOLD}${CYAN}└───────────────────────────────────────────────────────┘${RESET}"
+  echo ""
+
+  # ── Export ──
+  if [[ -n "$export_file" ]]; then
+    if [[ "$export_format" == "csv" ]]; then
+      echo "IP,Country,City,Org,AbuseScore,Reports,Ports,Vulns,PTR" >> "$export_file"
+      echo "${ip},${geo_country},${geo_city},${geo_org},${abuse_score},${abuse_reports},${shodan_ports},${shodan_vulns},${ptr}" >> "$export_file"
+      echo -e "${GREEN}[✓] Exported to ${export_file} (CSV)${RESET}"
+    else
+      python3 -c "
+import json, sys
+data = {
+  'ip': '${ip}',
+  'geo': {'country':'${geo_country}','city':'${geo_city}','region':'${geo_region}','org':'${geo_org}','loc':'${geo_loc}','timezone':'${geo_tz}'},
+  'dns': {'hostname':'${geo_hostname}','ptr':'${ptr}'},
+  'abuse': {'score':${numeric_score},'reports':'${abuse_reports}','last_report':'${abuse_last}'},
+  'shodan': {'ports':'${shodan_ports}','os':'${shodan_os}','vulns':'${shodan_vulns}','tags':'${shodan_tags}'}
+}
+existing = []
+try:
+  with open('${export_file}','r') as f: existing = json.load(f)
+except: pass
+existing.append(data)
+with open('${export_file}','w') as f: json.dump(existing, f, indent=2)
+" 2>/dev/null
+      echo -e "${GREEN}[✓] Exported to ${export_file} (JSON)${RESET}"
+    fi
+  fi
+}
+
+# ── Simple GeoIP (default) ───────────────────────────────────
+simple_geo() {
+  local ip="$1"
+  local mode="$2"
+  local data
+  data=$(lookup_geo "$ip")
+
+  if [[ -z "$data" ]]; then
+    echo -e "${RED}[ERROR] No response for $ip${RESET}"
     return 1
   fi
 
   local pip city region country org postal timezone hostname loc
-
   pip=$(echo "$data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('ip','N/A'))")
   city=$(echo "$data"     | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('city','N/A'))")
   region=$(echo "$data"   | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('region','N/A'))")
@@ -127,17 +389,11 @@ lookup_ip() {
   loc=$(echo "$data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('loc','N/A'))")
 
   case "$mode" in
-
-    json)
-      echo "$data" | python3 -m json.tool
-      ;;
-
+    json) echo "$data" | python3 -m json.tool ;;
     short)
       printf "${CYAN}%-18s${RESET} | ${GREEN}%-6s${RESET} | ${YELLOW}%-20s${RESET} | ${MAGENTA}%s${RESET}\n" \
-        "$pip" "$country" "$city" "$org"
-      ;;
-
-    normal)
+        "$pip" "$country" "$city" "$org" ;;
+    *)
       echo -e "${BOLD}${CYAN}┌─── IP Lookup Result ───────────────────────────────┐${RESET}"
       echo -e "${CYAN}│${RESET} ${BOLD}IP Address  :${RESET} ${GREEN}$pip${RESET}"
       echo -e "${CYAN}│${RESET} ${BOLD}Hostname    :${RESET} $hostname"
@@ -150,12 +406,11 @@ lookup_ip() {
       echo -e "${CYAN}│${RESET} ${BOLD}Organization:${RESET} ${MAGENTA}$org${RESET}"
       echo -e "${CYAN}│${RESET} ${BOLD}Maps Link   :${RESET} https://maps.google.com/?q=$loc"
       echo -e "${BOLD}${CYAN}└────────────────────────────────────────────────────┘${RESET}"
-      echo ""
-      ;;
+      echo "" ;;
   esac
 }
 
-# ── Whois wrapper ─────────────────────────────────────────────
+# ── Whois ────────────────────────────────────────────────────
 run_whois() {
   local ip="$1"
   if command -v whois &>/dev/null; then
@@ -166,56 +421,61 @@ run_whois() {
       | head -30
     echo ""
   else
-    echo -e "${RED}[WARN] whois not installed. Run: sudo apt install whois${RESET}"
+    echo -e "${RED}[WARN] whois not installed: sudo apt install whois${RESET}"
   fi
 }
 
 # ── Main ──────────────────────────────────────────────────────
 main() {
-  local mode="normal"
+  local mode="geo"
+  local out_mode="normal"
   local show_banner=true
   local do_whois=false
+  local do_full=false
+  local export_file=""
+  local export_format="json"
   local ips=()
   local input_file=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -h|--help)      banner; usage; exit 0 ;;
-      -v|--version)
-        echo -e "${CYAN}iplookup${RESET} v${VERSION}"
-        exit 0
-        ;;
-      -j|--json)      mode="json"; shift ;;
-      -s|--short)     mode="short"; shift ;;
+      -v|--version)   echo -e "${CYAN}iplookup${RESET} v${VERSION}"; exit 0 ;;
+      --setup)        setup_wizard ;;
+      -f|--full)      do_full=true; shift ;;
+      -g|--geo)       mode="geo"; shift ;;
+      -a|--abuse)     mode="abuse"; shift ;;
+      -s|--shodan)    mode="shodan"; shift ;;
+      -d|--dns)       mode="dns"; shift ;;
+      -j|--json)      out_mode="json"; shift ;;
+      -S|--short)     out_mode="short"; shift ;;
       -w|--whois)     do_whois=true; shift ;;
       -n|--no-banner) show_banner=false; shift ;;
-      -f|--file)
+      -o|--output)
+        export_file="$2"
+        [[ "$export_file" == *.csv ]] && export_format="csv"
+        shift 2 ;;
+      -F|--file)
         input_file="$2"
-        shift 2
-        ;;
+        shift 2 ;;
       -*)
         echo -e "${RED}[ERROR] Unknown option: $1${RESET}"
-        usage
-        exit 1
-        ;;
+        usage; exit 1 ;;
       *)
-        ips+=("$1")
-        shift
-        ;;
+        ips+=("$1"); shift ;;
     esac
   done
 
+  # Read from file
   if [[ -n "$input_file" ]]; then
-    if [[ ! -f "$input_file" ]]; then
-      echo -e "${RED}[ERROR] File not found: $input_file${RESET}"
-      exit 1
-    fi
+    [[ ! -f "$input_file" ]] && echo -e "${RED}[ERROR] File not found: $input_file${RESET}" && exit 1
     while IFS= read -r line || [[ -n "$line" ]]; do
       [[ -z "$line" || "$line" =~ ^# ]] && continue
       ips+=("$line")
     done < "$input_file"
   fi
 
+  # Stdin pipe
   if [[ ! -t 0 ]] && [[ ${#ips[@]} -eq 0 ]]; then
     while IFS= read -r line; do
       [[ -z "$line" || "$line" =~ ^# ]] && continue
@@ -223,6 +483,7 @@ main() {
     done
   fi
 
+  # No IPs
   if [[ ${#ips[@]} -eq 0 ]]; then
     $show_banner && banner
     usage
@@ -230,21 +491,45 @@ main() {
   fi
 
   check_deps
+  load_config
 
-  if $show_banner && [[ "$mode" == "normal" ]]; then
+  # Banner
+  if $show_banner && [[ "$out_mode" == "normal" ]]; then
     banner
   fi
 
-  if [[ "$mode" == "short" ]]; then
+  # Short mode header
+  if [[ "$out_mode" == "short" ]]; then
     printf "${BOLD}%-18s | %-6s | %-20s | %s${RESET}\n" "IP" "CC" "City" "Organization"
     printf '%0.s─' {1..75}; echo ""
   fi
 
+  # Process IPs
   for ip in "${ips[@]}"; do
-    lookup_ip "$ip" "$mode"
-    if $do_whois && [[ "$mode" == "normal" ]]; then
-      run_whois "$ip"
+    if ! is_valid_ip "$ip"; then
+      echo -e "${RED}[INVALID] Not a valid IP: $ip${RESET}"
+      continue
     fi
+
+    if $do_full; then
+      full_report "$ip" "$export_file" "$export_format"
+    else
+      case "$mode" in
+        abuse)
+          data=$(lookup_abuse "$ip")
+          echo "$data" | python3 -m json.tool ;;
+        shodan)
+          data=$(lookup_shodan "$ip")
+          echo "$data" | python3 -m json.tool ;;
+        dns)
+          ptr=$(lookup_dns "$ip")
+          echo -e "${CYAN}PTR Record for ${ip}:${RESET} ${ptr}" ;;
+        *)
+          simple_geo "$ip" "$out_mode" ;;
+      esac
+    fi
+
+    $do_whois && run_whois "$ip"
   done
 }
 
