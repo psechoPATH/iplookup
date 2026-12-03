@@ -1,6 +1,6 @@
 # 🌍 iplookup
 
-> IP Geolocation & Threat Intel CLI Tool for Linux
+> IP Geolocation & Threat Intel CLI Tool for Linux.
 
 ## Install (one-liner)
 ```bash
