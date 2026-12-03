@@ -29,7 +29,7 @@
  
 ```
 ┌─── Full Threat Intel Report ──────────────────────────┐
-│  TARGET: 157.90.129.171
+│  TARGET: 8.8.8.8
 ├───────────────────────────────────────────────────────┤
 │  [ GEO ]
 │  Country     : DE
@@ -88,7 +88,7 @@ Get your **free** API keys:
  
 ```bash
 # Full Threat Intel report
-iplookup --full 157.90.129.171
+iplookup --full 8.8.8.8
  
 # GeoIP only (default)
 iplookup 8.8.8.8
@@ -100,7 +100,7 @@ iplookup --abuse 1.1.1.1
 iplookup --shodan 8.8.8.8
  
 # Reverse DNS / PTR
-iplookup --dns 157.90.129.171
+iplookup --dns 8.8.8.8
  
 # Multiple IPs
 iplookup --full 8.8.8.8 1.1.1.1 9.9.9.9
@@ -109,10 +109,10 @@ iplookup --full 8.8.8.8 1.1.1.1 9.9.9.9
 iplookup --full -F ips.txt
  
 # Export to JSON
-iplookup --full -o report.json 157.90.129.171
+iplookup --full -o report.json 8.8.8.8
  
 # Export to CSV
-iplookup --full -o report.csv 157.90.129.171
+iplookup --full -o report.csv 8.8.8.8
  
 # Short table mode
 iplookup -S 8.8.8.8 1.1.1.1 9.9.9.9
@@ -121,7 +121,7 @@ iplookup -S 8.8.8.8 1.1.1.1 9.9.9.9
 cat access.log | grep -oP '\d+\.\d+\.\d+\.\d+' | sort -u | iplookup --full
  
 # With whois
-iplookup --full -w 157.90.129.171
+iplookup --full -w 8.8.8.8
 ```
  
 ---
