@@ -63,7 +63,6 @@ usage() {
   echo "  iplookup -w 1.1.1.1"
   echo "  cat ips.txt | iplookup"
   echo ""
-  echo ""
 }
 
 # ── Dependency check ─────────────────────────────────────────
@@ -150,8 +149,6 @@ lookup_ip() {
       echo -e "${CYAN}│${RESET} ${BOLD}Timezone    :${RESET} $timezone"
       echo -e "${CYAN}│${RESET} ${BOLD}Organization:${RESET} ${MAGENTA}$org${RESET}"
       echo -e "${CYAN}│${RESET} ${BOLD}Maps Link   :${RESET} https://maps.google.com/?q=$loc"
-      echo -e "${CYAN}│${RESET}"
-      echo -e "${CYAN}│${RESET} ${DIM}Tool by ${MAGENTA}${BOLD}psechoPATH${RESET} ${DIM}— Djemouai Mohamed Abdou${RESET}"
       echo -e "${BOLD}${CYAN}└────────────────────────────────────────────────────┘${RESET}"
       echo ""
       ;;
@@ -186,7 +183,6 @@ main() {
       -h|--help)      banner; usage; exit 0 ;;
       -v|--version)
         echo -e "${CYAN}iplookup${RESET} v${VERSION}"
-        echo -e "${DIM}Developed by${RESET} ${MAGENTA}${BOLD}Djemouai Mohamed Abdou${RESET} ${DIM}aka${RESET} ${GREEN}${BOLD}psechoPATH${RESET}"
         exit 0
         ;;
       -j|--json)      mode="json"; shift ;;
