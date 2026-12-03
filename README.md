@@ -81,8 +81,7 @@ Get your **free** API keys:
 - 🔑 **AbuseIPDB** → https://www.abuseipdb.com/register *(1000 checks/day)*
 - 🔑 **Shodan** → https://account.shodan.io/register *(free tier)*
  
-> Keys are stored locally in `~/.config/iplookup/config` (chmod 600) — never shared.
- 
+> Keys are stored locally in `~/.config/iplookup/config` (chmod 600)
 ---
  
 ## 🚀 Usage
