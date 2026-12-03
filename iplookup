@@ -63,7 +63,6 @@ usage() {
   echo "  iplookup -w 1.1.1.1"
   echo "  cat ips.txt | iplookup"
   echo ""
-  echo -e "  ${DIM}Developed by ${MAGENTA}${BOLD}Djemouai Mohamed Abdou${RESET} ${DIM}aka${RESET} ${GREEN}${BOLD}psechoPATH${RESET}"
   echo ""
 }
 
