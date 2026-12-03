@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+# ============================================================
+#  iplookup — IP Geolocation & Threat Intel CLI Tool
+#  
+#  Developer : Djemouai Mohamed Abdou
+#  Handle    : psechoPATH
+#  Version   : 1.0.0
+#  Usage     : iplookup [OPTIONS] <IP> [IP2 IP3 ...]
+# ============================================================
+
+VERSION="1.0.0"
+AUTHOR="Djemouai Mohamed Abdou"
+HANDLE="psechoPATH"
+IPINFO_URL="https://ipinfo.io"
+
+# ── Colors ──────────────────────────────────────────────────
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+BLUE='\033[0;34m'
+MAGENTA='\033[0;35m'
+BOLD='\033[1m'
+DIM='\033[2m'
+RESET='\033[0m'
+
+# ── Banner ───────────────────────────────────────────────────
+banner() {
+  echo -e "${CYAN}${BOLD}"
+  echo "  ██╗██████╗ ██╗      ██████╗  ██████╗ ██╗  ██╗██╗   ██╗██████╗ "
+  echo "  ██║██╔══██╗██║     ██╔═══██╗██╔═══██╗██║ ██╔╝██║   ██║██╔══██╗"
+  echo "  ██║██████╔╝██║     ██║   ██║██║   ██║█████╔╝ ██║   ██║██████╔╝"
+  echo "  ██║██╔═══╝ ██║     ██║   ██║██║   ██║██╔═██╗ ██║   ██║██╔═══╝ "
+  echo "  ██║██║     ███████╗╚██████╔╝╚██████╔╝██║  ██╗╚██████╔╝██║     "
+  echo "  ╚═╝╚═╝     ╚══════╝ ╚═════╝  ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝     "
+  echo -e "${RESET}"
+  echo -e "  ${BLUE}IP Geolocation & Threat Intel Tool${RESET}  ${DIM}v${VERSION}${RESET}"
+  echo -e "  ${YELLOW}─────────────────────────────────────────────────────────${RESET}"
+  echo -e "  ${DIM}Developed by${RESET}  ${MAGENTA}${BOLD}Djemouai Mohamed Abdou${RESET}  ${DIM}aka${RESET}  ${GREEN}${BOLD}psechoPATH${RESET}"
+  echo -e "  ${YELLOW}─────────────────────────────────────────────────────────${RESET}"
+  echo ""
+}
+
+# ── Help ─────────────────────────────────────────────────────
+usage() {
+  echo -e "${BOLD}USAGE:${RESET}"
+  echo "  iplookup [OPTIONS] <IP> [IP2 IP3 ...]"
+  echo ""
+  echo -e "${BOLD}OPTIONS:${RESET}"
+  echo "  -h, --help        Show this help message"
+  echo "  -v, --version     Show version"
+  echo "  -j, --json        Output raw JSON"
+  echo "  -s, --short       Short output (IP | Country | City | Org)"
+  echo "  -f, --file <file> Read IPs from a file (one per line)"
+  echo "  -w, --whois       Run whois alongside lookup"
+  echo "  -n, --no-banner   Suppress banner"
+  echo ""
+  echo -e "${BOLD}EXAMPLES:${RESET}"
+  echo "  iplookup 8.8.8.8"
+  echo "  iplookup -s 8.8.8.8 1.1.1.1 9.9.9.9"
+  echo "  iplookup -j 8.8.8.8"
+  echo "  iplookup -f ips.txt"
+  echo "  iplookup -w 1.1.1.1"
+  echo "  cat ips.txt | iplookup"
+  echo ""
+  echo -e "  ${DIM}Developed by ${MAGENTA}${BOLD}Djemouai Mohamed Abdou${RESET} ${DIM}aka${RESET} ${GREEN}${BOLD}psechoPATH${RESET}"
+  echo ""
+}
+
+# ── Dependency check ─────────────────────────────────────────
+check_deps() {
+  local missing=()
+  for cmd in curl python3; do
+    command -v "$cmd" &>/dev/null || missing+=("$cmd")
+  done
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo -e "${RED}[ERROR] Missing dependencies: ${missing[*]}${RESET}"
+    echo "  Install with: sudo apt install ${missing[*]}"
+    exit 1
+  fi
+}
+
+# ── Validate IP ───────────────────────────────────────────────
+is_valid_ip() {
+  local ip="$1"
+  local ipv4_regex='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+  local ipv6_regex='^([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}$'
+  if [[ "$ip" =~ $ipv4_regex ]] || [[ "$ip" =~ $ipv6_regex ]]; then
+    return 0
+  fi
+  return 1
+}
+
+# ── Single IP Lookup ──────────────────────────────────────────
+lookup_ip() {
+  local ip="$1"
+  local mode="${2:-normal}"
+
+  if ! is_valid_ip "$ip"; then
+    echo -e "${RED}[INVALID] Not a valid IP: $ip${RESET}"
+    return 1
+  fi
+
+  local data
+  data=$(curl -s --max-time 8 "${IPINFO_URL}/${ip}/json" 2>/dev/null)
+
+  if [[ -z "$data" ]]; then
+    echo -e "${RED}[ERROR] No response for $ip — check your connection.${RESET}"
+    return 1
+  fi
+
+  if echo "$data" | python3 -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if 'ip' in d else 1)" 2>/dev/null; then
+    :
+  else
+    echo -e "${RED}[ERROR] API returned error for $ip${RESET}"
+    return 1
+  fi
+
+  local pip city region country org postal timezone hostname loc
+
+  pip=$(echo "$data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('ip','N/A'))")
+  city=$(echo "$data"     | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('city','N/A'))")
+  region=$(echo "$data"   | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('region','N/A'))")
+  country=$(echo "$data"  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('country','N/A'))")
+  org=$(echo "$data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('org','N/A'))")
+  postal=$(echo "$data"   | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('postal','N/A'))")
+  timezone=$(echo "$data" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('timezone','N/A'))")
+  hostname=$(echo "$data" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('hostname','N/A'))")
+  loc=$(echo "$data"      | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('loc','N/A'))")
+
+  case "$mode" in
+
+    json)
+      echo "$data" | python3 -m json.tool
+      ;;
+
+    short)
+      printf "${CYAN}%-18s${RESET} | ${GREEN}%-6s${RESET} | ${YELLOW}%-20s${RESET} | ${MAGENTA}%s${RESET}\n" \
+        "$pip" "$country" "$city" "$org"
+      ;;
+
+    normal)
+      echo -e "${BOLD}${CYAN}┌─── IP Lookup Result ───────────────────────────────┐${RESET}"
+      echo -e "${CYAN}│${RESET} ${BOLD}IP Address  :${RESET} ${GREEN}$pip${RESET}"
+      echo -e "${CYAN}│${RESET} ${BOLD}Hostname    :${RESET} $hostname"
+      echo -e "${CYAN}│${RESET} ${BOLD}City        :${RESET} $city"
+      echo -e "${CYAN}│${RESET} ${BOLD}Region      :${RESET} $region"
+      echo -e "${CYAN}│${RESET} ${BOLD}Country     :${RESET} ${YELLOW}$country${RESET}"
+      echo -e "${CYAN}│${RESET} ${BOLD}Postal Code :${RESET} $postal"
+      echo -e "${CYAN}│${RESET} ${BOLD}Coordinates :${RESET} $loc"
+      echo -e "${CYAN}│${RESET} ${BOLD}Timezone    :${RESET} $timezone"
+      echo -e "${CYAN}│${RESET} ${BOLD}Organization:${RESET} ${MAGENTA}$org${RESET}"
+      echo -e "${CYAN}│${RESET} ${BOLD}Maps Link   :${RESET} https://maps.google.com/?q=$loc"
+      echo -e "${CYAN}│${RESET}"
+      echo -e "${CYAN}│${RESET} ${DIM}Tool by ${MAGENTA}${BOLD}psechoPATH${RESET} ${DIM}— Djemouai Mohamed Abdou${RESET}"
+      echo -e "${BOLD}${CYAN}└────────────────────────────────────────────────────┘${RESET}"
+      echo ""
+      ;;
+  esac
+}
+
+# ── Whois wrapper ─────────────────────────────────────────────
+run_whois() {
+  local ip="$1"
+  if command -v whois &>/dev/null; then
+    echo -e "${YELLOW}[WHOIS] $ip${RESET}"
+    echo -e "${YELLOW}────────────────────────────────────────${RESET}"
+    whois "$ip" 2>/dev/null | grep -Ei \
+      'netname|descr|country|org|orgname|abuse|cidr|inetnum|netrange|route' \
+      | head -30
+    echo ""
+  else
+    echo -e "${RED}[WARN] whois not installed. Run: sudo apt install whois${RESET}"
+  fi
+}
+
+# ── Main ──────────────────────────────────────────────────────
+main() {
+  local mode="normal"
+  local show_banner=true
+  local do_whois=false
+  local ips=()
+  local input_file=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h|--help)      banner; usage; exit 0 ;;
+      -v|--version)
+        echo -e "${CYAN}iplookup${RESET} v${VERSION}"
+        echo -e "${DIM}Developed by${RESET} ${MAGENTA}${BOLD}Djemouai Mohamed Abdou${RESET} ${DIM}aka${RESET} ${GREEN}${BOLD}psechoPATH${RESET}"
+        exit 0
+        ;;
+      -j|--json)      mode="json"; shift ;;
+      -s|--short)     mode="short"; shift ;;
+      -w|--whois)     do_whois=true; shift ;;
+      -n|--no-banner) show_banner=false; shift ;;
+      -f|--file)
+        input_file="$2"
+        shift 2
+        ;;
+      -*)
+        echo -e "${RED}[ERROR] Unknown option: $1${RESET}"
+        usage
+        exit 1
+        ;;
+      *)
+        ips+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  if [[ -n "$input_file" ]]; then
+    if [[ ! -f "$input_file" ]]; then
+      echo -e "${RED}[ERROR] File not found: $input_file${RESET}"
+      exit 1
+    fi
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ -z "$line" || "$line" =~ ^# ]] && continue
+      ips+=("$line")
+    done < "$input_file"
+  fi
+
+  if [[ ! -t 0 ]] && [[ ${#ips[@]} -eq 0 ]]; then
+    while IFS= read -r line; do
+      [[ -z "$line" || "$line" =~ ^# ]] && continue
+      ips+=("$line")
+    done
+  fi
+
+  if [[ ${#ips[@]} -eq 0 ]]; then
+    $show_banner && banner
+    usage
+    exit 0
+  fi
+
+  check_deps
+
+  if $show_banner && [[ "$mode" == "normal" ]]; then
+    banner
+  fi
+
+  if [[ "$mode" == "short" ]]; then
+    printf "${BOLD}%-18s | %-6s | %-20s | %s${RESET}\n" "IP" "CC" "City" "Organization"
+    printf '%0.s─' {1..75}; echo ""
+  fi
+
+  for ip in "${ips[@]}"; do
+    lookup_ip "$ip" "$mode"
+    if $do_whois && [[ "$mode" == "normal" ]]; then
+      run_whois "$ip"
+    fi
+  done
+}
+
+main "$@"
